@@ -4,19 +4,17 @@ name: Build NEXORA AI APK
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-      - master
+    branches: [ "main", "master" ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Get source code
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Java 17
+      - name: Install Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -27,12 +25,42 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
-        run: gradle assembleDebug
+      - name: Extract ZIP and Build APK
+        run: |
+          ZIP_FILE=$(find . -type f -iname "*.zip" -not -path "./.git/*" -print -quit)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ZIP file not found"
+            exit 1
+          fi
+
+          mkdir extracted
+          unzip -q "$ZIP_FILE" -d extracted
+
+          SETTINGS=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
+
+          if [ -z "$SETTINGS" ]; then
+            echo "settings.gradle not found inside ZIP"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          cd "$PROJECT_DIR"
+
+          gradle assembleDebug
+
+          APK=$(find app/build/outputs/apk/debug -name "*.apk" -print -quit)
+
+          if [ -z "$APK" ]; then
+            echo "APK not generated"
+            exit 1
+          fi
+
+          cp "$APK" "$GITHUB_WORKSPACE/NEXORA-AI.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: NEXORA-AI-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: NEXORA-AI.apk
           
